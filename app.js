@@ -17,8 +17,11 @@ const limiter = RateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
   max: 20,
 });
-// Apply rate limiter to all requests
-app.use(limiter);
+// Apply rate limiter to all requests, unless RATE_LIMIT=off: Lingtai's acceptance
+// environment sets it, because its seeds and checks send more than twenty requests a minute.
+if (process.env.RATE_LIMIT !== "off") {
+  app.use(limiter);
+}
 
 // Add helmet to the middleware chain.
 // Set CSP headers to allow our Bootstrap scripts to be served
