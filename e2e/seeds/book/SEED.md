@@ -6,37 +6,26 @@ params:
   first_name: the first name of the book's author, letters and digits only (no spaces or punctuation), e.g. Isaac
   family_name: the family name of the book's author, letters and digits only (no spaces or punctuation), e.g. Asimov
 needs: [author]
+run: NODE_USE_ENV_PROXY=1 node make.mjs {port:web}
+taken-if: NODE_USE_ENV_PROXY=1 node taken.mjs {port:web}
 ---
 
-Create the book through the application's own form endpoint, the same request the
-"Create Book" page sends. The application answers with a redirect to the new book's detail
-page. The API is enough, so no CLI, SQL or copied files are needed. The form requires an
-author id, a summary and an ISBN; the summary and ISBN are fixed filler, since no case
-asks for them. The application does not deduplicate books, so the seed must run only when
-the pre-check finds no such book.
+`run:` creates the book through the application's own form endpoint, the same request the "Create Book" page sends
+(`POST /catalog/book/create`). The form requires an author id, a summary and an ISBN; the summary and ISBN are fixed
+filler, since no case asks for them. The application answers with a redirect to the new book's page, which is what
+`run:` takes as made. The API is enough, so no CLI, SQL or copied files are needed.
 
-The author is the `author` seed's data. Find its id from the author list, which links each
-author as "Family, First" to `/catalog/author/<id>`. The page is one long line, so the id is
-cut out of the matching link alone (`grep -o`); a greedy match on the whole line would take the
-last author's id. If the author is absent, exit 2 and
-name the parent.
+The author is the `author` seed's data and is never made here. `run:` finds its id on `/catalog/authors`, which links
+each author as "Family, First" to `/catalog/author/<id>`; when no such author is listed it answers `is_error` saying to
+run the author seed first.
 
-```sh
-author_id=$(curl -fsS "http://127.0.0.1:{port:web}/catalog/authors" \
-  | grep -o "href=\"/catalog/author/[0-9a-f]*\">$family_name, $first_name<" \
-  | sed 's|href="/catalog/author/\([0-9a-f]*\)">.*|\1|' | head -n 1)
-if [ -z "$author_id" ]; then
-  echo "author $family_name, $first_name is missing: the author seed must run first" >&2
-  exit 2
-fi
-curl -fsS -o /dev/null -w '%{http_code}\n' \
-  --data-urlencode "title=$title" \
-  --data-urlencode "author=$author_id" \
-  --data-urlencode "summary=A book made for acceptance." \
-  --data-urlencode "isbn=9780000000000" \
-  "http://127.0.0.1:{port:web}/catalog/book/create"
-```
+The application does not deduplicate books, so the pre-check matters: `taken-if:` reads the book list at
+`/catalog/books`, which shows each book as its title linked to the book and then "(Family, First)", and answers taken
+when one entry has exactly this title and author. A page it could not read is `is_error`, never "not there".
 
-The book list shows each book as its title linked to the book, then the author as "(Family, First)"; the check below finds it there.
+Both scripts take the port as their argument and read the params from the environment; what they share is in
+`../lib/seed.mjs`.
 
-taken-if: curl -fsS "http://127.0.0.1:{port:web}/catalog/books" | grep -F ">$title</a> ($family_name, $first_name)"
+`NODE_USE_ENV_PROXY=1` is on the command line because the seed shell reaches the application only through the
+sandbox's HTTP proxy, which it names in `HTTP_PROXY`; Node's `fetch` ignores that variable unless this one is set, and
+a direct connection is refused (`EPERM`). Outside the sandbox there is no proxy and it changes nothing.

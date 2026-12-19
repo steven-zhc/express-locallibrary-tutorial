@@ -9,42 +9,35 @@ params:
   status?: the copy's status, one of Available, Loaned, Maintenance, Reserved; left empty means Loaned
   due_back?: the date the copy is due back, as YYYY-MM-DD, e.g. 2026-12-25; give it for a copy that is not Available, leave it empty for an Available copy
 needs: [book]
+repeats: imprint
+run: NODE_USE_ENV_PROXY=1 node make.mjs {port:web}
+taken-if: NODE_USE_ENV_PROXY=1 node taken.mjs {port:web}
 ---
 
-Create the copy through the application's own form endpoint, the same request the
-"Create BookInstance" page sends (`status`, and `due_back` as an ISO date when given). The API is
-enough, so no CLI, SQL or copied files are needed. The application does not deduplicate
-copies, so the seed must run only when the pre-check finds no such copy. A copy with status
-`Available` is available to borrow; the list shows no due date for it.
+A book has many copies that look alike, so a copy is told apart by its imprint (`repeats: imprint`): each imprint is one
+copy, and a case that needs two copies of one book asks for two imprints.
 
-The book is the `book` seed's data. Find its id from the book list, which links each book as
-`/catalog/book/<id>` followed by "(Family, First)". The page is one long line, so the id is
-cut out of the matching link alone (`grep -o`). If the book is absent, exit 2 and name the parent.
+`run:` creates the copy through the application's own form endpoint, the same request the "Create BookInstance" page
+sends (`POST /catalog/bookinstance/create`, with `status`, and `due_back` as an ISO date when given). The application
+answers with a redirect to the new copy's page, which is what `run:` takes as made. A status that is not one of the
+four, or a copy that is not Available with no `due_back`, is refused before anything is sent. The API is enough, so no
+CLI, SQL or copied files are needed. A copy with status `Available` is available to borrow; the list shows no due date
+for it.
 
-```sh
-status="${status:-Loaned}"
-book_id=$(curl -fsS "http://127.0.0.1:{port:web}/catalog/books" \
-  | grep -o "href=\"/catalog/book/[0-9a-f]*\">$title</a> ($family_name, $first_name)" \
-  | sed 's|href="/catalog/book/\([0-9a-f]*\)">.*|\1|' | head -n 1)
-if [ -z "$book_id" ]; then
-  echo "book $title by $family_name, $first_name is missing: the book seed must run first" >&2
-  exit 2
-fi
-if [ "$status" != "Available" ] && [ -z "$due_back" ]; then
-  echo "due_back is required when status is $status" >&2
-  exit 1
-fi
-curl -fsS -o /dev/null -w '%{http_code}\n' \
-  --data-urlencode "book=$book_id" \
-  --data-urlencode "imprint=$imprint" \
-  --data-urlencode "status=$status" \
-  --data-urlencode "due_back=$due_back" \
-  "http://127.0.0.1:{port:web}/catalog/bookinstance/create"
-```
+The book is the `book` seed's data and is never made here. `run:` finds its id on `/catalog/books`, which shows each book
+as its title linked to `/catalog/book/<id>` and then "(Family, First)"; when no such book is listed it answers
+`is_error` saying to run the book seed first.
 
-The copy list shows each copy as one list item: the title and imprint, its status, and for a
-copy that is not Available "(Due: Mon D, YYYY)" (en-US, UTC). The check splits the page at each
-list item and finds the item with this title and imprint. For an Available copy it requires
-Available and no "(Due:"; otherwise it requires the status and the formatted date.
+The application does not deduplicate copies, so the pre-check matters: `taken-if:` reads the copy list at
+`/catalog/bookinstances`, one list item per copy — the title and imprint, its status, and for a copy that is not
+Available "(Due: Mon D, YYYY)" in en-US and UTC — and answers taken when one item has this title and imprint and the
+asked status: for an Available copy, no due date; otherwise the formatted `due_back`. The list does not show a copy's
+author, so the check reads the title and the imprint, not the author. A page it could not read is `is_error`, never "not
+there".
 
-taken-if: s="${status:-Loaned}"; item=$(curl -fsS "http://127.0.0.1:{port:web}/catalog/bookinstances" | awk '{gsub(/<li>/,"\n")}1' | grep -F ">$title : $imprint -" | grep -F ">$s<" | head -n 1); [ -n "$item" ] && if [ "$s" = Available ]; then ! printf '%s' "$item" | grep -qF "(Due:"; else printf '%s' "$item" | grep -qF "(Due: $(node -e 'console.log(new Intl.DateTimeFormat("en-US",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(process.env.due_back)))'))"; fi
+Both scripts take the port as their argument and read the params from the environment; what they share is in
+`../lib/seed.mjs` and `copy.mjs`.
+
+`NODE_USE_ENV_PROXY=1` is on the command line because the seed shell reaches the application only through the
+sandbox's HTTP proxy, which it names in `HTTP_PROXY`; Node's `fetch` ignores that variable unless this one is set, and
+a direct connection is refused (`EPERM`). Outside the sandbox there is no proxy and it changes nothing.
