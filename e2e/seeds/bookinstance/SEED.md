@@ -10,8 +10,8 @@ params:
   due_back?: the date the copy is due back, as YYYY-MM-DD, e.g. 2026-12-25; give it for a copy that is not Available, leave it empty for an Available copy
 needs: [book]
 repeats: imprint
-run: NODE_USE_ENV_PROXY=1 node make.mjs {port:web}
-taken-if: NODE_USE_ENV_PROXY=1 node taken.mjs {port:web}
+run: node make.mjs {port:web}
+taken-if: node taken.mjs {port:web}
 ---
 
 A book has many copies that look alike, so a copy is told apart by its imprint (`repeats: imprint`): each imprint is one
@@ -38,6 +38,3 @@ there".
 Both scripts take the port as their argument and read the params from the environment; what they share is in
 `../lib/seed.mjs` and `copy.mjs`.
 
-`NODE_USE_ENV_PROXY=1` is on the command line because the seed shell reaches the application only through the
-sandbox's HTTP proxy, which it names in `HTTP_PROXY`; Node's `fetch` ignores that variable unless this one is set, and
-a direct connection is refused (`EPERM`). Outside the sandbox there is no proxy and it changes nothing.

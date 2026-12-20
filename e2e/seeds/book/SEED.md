@@ -6,8 +6,8 @@ params:
   first_name: the first name of the book's author, letters and digits only (no spaces or punctuation), e.g. Isaac
   family_name: the family name of the book's author, letters and digits only (no spaces or punctuation), e.g. Asimov
 needs: [author]
-run: NODE_USE_ENV_PROXY=1 node make.mjs {port:web}
-taken-if: NODE_USE_ENV_PROXY=1 node taken.mjs {port:web}
+run: node make.mjs {port:web}
+taken-if: node taken.mjs {port:web}
 ---
 
 `run:` creates the book through the application's own form endpoint, the same request the "Create Book" page sends
@@ -26,6 +26,3 @@ when one entry has exactly this title and author. A page it could not read is `i
 Both scripts take the port as their argument and read the params from the environment; what they share is in
 `../lib/seed.mjs`.
 
-`NODE_USE_ENV_PROXY=1` is on the command line because the seed shell reaches the application only through the
-sandbox's HTTP proxy, which it names in `HTTP_PROXY`; Node's `fetch` ignores that variable unless this one is set, and
-a direct connection is refused (`EPERM`). Outside the sandbox there is no proxy and it changes nothing.

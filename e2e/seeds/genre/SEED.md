@@ -4,8 +4,8 @@ description: Makes a genre with the given name in the LocalLibrary catalog, so i
 params:
   name: the genre's name, at least 3 characters, plain text (letters, digits, spaces), e.g. Science Fiction
 needs: []
-run: NODE_USE_ENV_PROXY=1 node make.mjs {port:web}
-taken-if: NODE_USE_ENV_PROXY=1 node taken.mjs {port:web}
+run: node make.mjs {port:web}
+taken-if: node taken.mjs {port:web}
 ---
 
 `run:` creates the genre through the application's own form endpoint, the same request the "Create Genre" page sends
@@ -18,6 +18,3 @@ is exactly this name. A page it could not read (the application down, a 429 or a
 
 Both scripts take the port as their argument and read `name` from the environment; what they share is in `../lib/seed.mjs`.
 
-`NODE_USE_ENV_PROXY=1` is on the command line because the seed shell reaches the application only through the
-sandbox's HTTP proxy, which it names in `HTTP_PROXY`; Node's `fetch` ignores that variable unless this one is set, and
-a direct connection is refused (`EPERM`). Outside the sandbox there is no proxy and it changes nothing.
